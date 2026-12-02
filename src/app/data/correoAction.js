@@ -1,16 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import {
-  clearMailboxAdminSession,
-  createMailboxAdminSession,
-  getMailboxWriteClient,
-  hasMailboxAdminSession,
-  mailboxAdminIsConfigured,
-  passwordsMatch,
-  readAdminPassword,
-  uploadMailboxImage,
-} from './mailboxServer';
+import { uploadMailboxImage } from './mailboxServer';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3000';
 
 function readText(formData, fieldName) {
   const value = formData.get(fieldName);
@@ -54,16 +47,28 @@ export async function enviarComentario(formData) {
   }
 
   try {
-    const client = getMailboxWriteClient();
-    const attachment = imageFile ? await uploadMailboxImage(client, imageFile) : null;
+    let attachmentFileId = null;
+    if (imageFile) {
+      const uploaded = await uploadMailboxImage(imageFile);
+      attachmentFileId = uploaded.fileId;
+    }
 
-    await client.create({
-      _type: 'mailSubmission',
+    const body = {
       author: autor,
       message: mensaje,
-      submittedAt: new Date().toISOString(),
-      ...(attachment ? { attachment } : {}),
+      ...(attachmentFileId ? { attachmentFileId } : {}),
+    };
+
+    const res = await fetch(`${API_BASE}/api/mailbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(`API error: ${err.error || res.status}`);
+    }
 
     revalidateMailboxPages();
     return { success: true, message: '¡Tu mensaje llegó al buzón!' };
@@ -75,45 +80,7 @@ export async function enviarComentario(formData) {
   }
 }
 
-export async function loginMailboxAdmin(formData) {
-  const expectedPassword = process.env.BUZON_ADMIN_PASSWORD;
-  const sessionSecret = process.env.BUZON_SESSION_SECRET;
-  const submittedPassword = readAdminPassword(formData);
-
-  if (!mailboxAdminIsConfigured()) {
-    return {
-      success: false,
-      message: 'Configura SANITY_API_TOKEN, BUZON_ADMIN_PASSWORD y BUZON_SESSION_SECRET en el servidor.',
-    };
-  }
-  if (!expectedPassword || !passwordsMatch(submittedPassword, expectedPassword)) {
-    return { success: false, message: 'La contraseña no es correcta.' };
-  }
-
-  try {
-    if (!sessionSecret) throw new Error('BUZON_SESSION_SECRET is not configured.');
-    await createMailboxAdminSession();
-    revalidateMailboxPages();
-    return { success: true, message: 'Sesión de administración iniciada.' };
-  } catch (error) {
-    return {
-      success: false,
-      message: getErrorMessage(error, 'No se pudo iniciar la sesión.'),
-    };
-  }
-}
-
-export async function logoutMailboxAdmin() {
-  await clearMailboxAdminSession();
-  revalidateMailboxPages();
-  return { success: true };
-}
-
 export async function responderComentario(formData) {
-  if (!(await hasMailboxAdminSession())) {
-    return { success: false, message: 'Inicia sesión como administrador para responder.' };
-  }
-
   const submissionId = readText(formData, 'submissionId');
   const reply = readText(formData, 'respuesta');
   const imageFile = readFile(formData, 'imagenRespuesta');
@@ -129,23 +96,28 @@ export async function responderComentario(formData) {
   }
 
   try {
-    const client = getMailboxWriteClient();
-    const submission = await client.fetch(
-      '*[_id == $id && _type == "mailSubmission"][0]{_id}',
-      { id: submissionId },
-    );
-    if (!submission) {
-      return { success: false, message: 'No se encontró ese mensaje en el buzón.' };
+    let replyImageFileId = null;
+    if (imageFile) {
+      const uploaded = await uploadMailboxImage(imageFile);
+      replyImageFileId = uploaded.fileId;
     }
 
-    const replyImage = imageFile ? await uploadMailboxImage(client, imageFile) : null;
-    const fields = {
+    const body = {
       reply,
-      repliedAt: new Date().toISOString(),
-      ...(replyImage ? { replyImage } : {}),
+      ...(replyImageFileId ? { replyImageFileId } : {}),
     };
 
-    await client.patch(submissionId).set(fields).commit();
+    const res = await fetch(`${API_BASE}/api/mailbox/${submissionId}/reply`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(`API error: ${err.error || res.status}`);
+    }
+
     revalidateMailboxPages();
     return { success: true, message: 'Respuesta publicada.' };
   } catch (error) {

@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "3000",
+        pathname: "/api/items/**",
+      },
+      {
         protocol: "https",
         hostname: "cdn.sanity.io",
       },

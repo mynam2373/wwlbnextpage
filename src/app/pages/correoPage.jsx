@@ -1,14 +1,10 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { KeyRound, Pencil } from 'lucide-react';
-import {
-  loginMailboxAdmin,
-  logoutMailboxAdmin,
-  responderComentario,
-} from '../data/correoAction';
+import { Pencil } from 'lucide-react';
+import { responderComentario } from '../data/correoAction';
 
 function formatDate(value) {
   if (!value) return 'Fecha no disponible';
@@ -36,56 +32,11 @@ function MailImage({ image, label }) {
   );
 }
 
-export default function CorreoPage({ submissions = [], isAdmin: initialIsAdmin = false, adminConfigured = true }) {
+export default function CorreoPage({ submissions = [] }) {
   const router = useRouter();
-  const [isAdmin, setIsAdmin] = useState(initialIsAdmin);
-  const [loginStatus, setLoginStatus] = useState('');
-  const [adminStatus, setAdminStatus] = useState('');
   const [replyStatuses, setReplyStatuses] = useState({});
   const [editingReplyId, setEditingReplyId] = useState(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setIsAdmin(initialIsAdmin);
-  }, [initialIsAdmin]);
-
-  async function handleLogin(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setBusy(true);
-    setLoginStatus('');
-
-    try {
-      const result = await loginMailboxAdmin(new FormData(form));
-      setLoginStatus(result.message);
-      if (result.success) {
-        setIsAdmin(true);
-        form.reset();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Mailbox admin login failed:', error);
-      setLoginStatus('No se pudo iniciar sesión. Inténtalo de nuevo.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleLogout() {
-    setBusy(true);
-    setAdminStatus('');
-    try {
-      const result = await logoutMailboxAdmin();
-      if (!result.success) throw new Error('The mailbox admin session could not be closed.');
-      setIsAdmin(false);
-      router.refresh();
-    } catch (error) {
-      console.error('Mailbox admin logout failed:', error);
-      setAdminStatus('No se pudo cerrar la sesión. Inténtalo de nuevo.');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleReply(event) {
     event.preventDefault();
@@ -100,9 +51,6 @@ export default function CorreoPage({ submissions = [], isAdmin: initialIsAdmin =
       if (result.success) {
         setEditingReplyId(null);
         router.refresh();
-      }
-      if (!result.success && result.message.includes('Inicia sesión')) {
-        setIsAdmin(false);
       }
     } catch (error) {
       console.error('Mailbox reply failed:', error);
@@ -126,59 +74,7 @@ export default function CorreoPage({ submissions = [], isAdmin: initialIsAdmin =
               Preguntas, comentarios e imágenes compartidos por la comunidad.
             </p>
           </div>
-          {isAdmin ? (
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={busy}
-              aria-label="Cerrar sesión de administración"
-              title="Cerrar sesión"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#8b5e22] bg-[#e6b94f] text-[#3d291a] shadow-[0_2px_0_#8b5e22] transition-colors hover:bg-[#f0cc70] disabled:opacity-50"
-            >
-              <KeyRound aria-hidden="true" size={17} strokeWidth={2.2} />
-            </button>
-          ) : (
-            <details className="group relative ml-auto self-start">
-              <summary
-                aria-label="Acceso de administración"
-                title="Acceso de administración"
-                className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-[#6b4f38]/60 transition-colors hover:bg-[#ead5ad] hover:text-[#3d291a] [&::-webkit-details-marker]:hidden"
-              >
-                <KeyRound aria-hidden="true" size={17} strokeWidth={1.8} />
-              </summary>
-              <div className="absolute right-0 z-20 mt-2 w-[min(19rem,calc(100vw-3rem))] rounded-xl border border-[#3d291a]/20 bg-[#fdf6e3] p-4 shadow-xl">
-                {adminConfigured ? (
-                  <form onSubmit={handleLogin} className="space-y-3">
-                    <label className="block text-xs font-bold uppercase text-[#6b4f38]">
-                      Acceso privado
-                      <input
-                        type="password"
-                        name="password"
-                        required
-                        autoComplete="current-password"
-                        placeholder="Contraseña"
-                        className="mt-1 w-full rounded-lg border border-[#3d291a]/30 bg-white/70 p-2 text-sm normal-case text-[#3d291a]"
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="w-full rounded-lg bg-[#3d291a] px-4 py-2 text-xs font-black uppercase text-[#fdf6e3] disabled:opacity-50"
-                    >
-                      Iniciar sesión
-                    </button>
-                  </form>
-                ) : (
-                  <p className="text-xs text-[#6b4f38]">
-                    La administración del buzón requiere configuración de servidor.
-                  </p>
-                )}
-                {loginStatus && <p role="status" className="mt-2 text-xs font-bold">{loginStatus}</p>}
-              </div>
-            </details>
-          )}
         </div>
-        {adminStatus && <p role="alert" className="mt-2 text-sm font-bold text-red-700">{adminStatus}</p>}
       </header>
 
       <section aria-label="Mensajes del buzón" className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -199,9 +95,9 @@ export default function CorreoPage({ submissions = [], isAdmin: initialIsAdmin =
             )}
             <MailImage image={submission.attachment} label="Imagen adjunta al mensaje" />
 
-            {submission.reply || submission.replyImage || isAdmin ? (
+            {submission.reply || submission.replyImage || editingReplyId === submission._id ? (
               <section className="mt-4 rounded-lg border border-[#a36a3e]/40 bg-[#ead5ad]/50 p-3">
-                {isAdmin && editingReplyId === submission._id ? (
+                {editingReplyId === submission._id ? (
                   <>
                     <h3 className="text-xs font-black uppercase tracking-wider text-[#8b2f20]">
                       {submission.reply || submission.replyImage ? 'Editar respuesta' : 'Responder'}
@@ -263,17 +159,15 @@ export default function CorreoPage({ submissions = [], isAdmin: initialIsAdmin =
                         {(submission.reply || submission.replyImage) && (
                           <time className="text-[10px] text-[#6b4f38]">{formatDate(submission.repliedAt)}</time>
                         )}
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingReplyId(submission._id)}
-                            aria-label={submission.reply || submission.replyImage ? 'Editar respuesta' : 'Responder'}
-                            title={submission.reply || submission.replyImage ? 'Editar respuesta' : 'Responder'}
-                            className="flex h-7 w-7 items-center justify-center rounded-md border border-[#3d291a]/30 text-[#3d291a] transition-colors hover:bg-[#fdf6e3]"
-                          >
-                            <Pencil aria-hidden="true" size={14} strokeWidth={1.8} />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditingReplyId(submission._id)}
+                          aria-label={submission.reply || submission.replyImage ? 'Editar respuesta' : 'Responder'}
+                          title={submission.reply || submission.replyImage ? 'Editar respuesta' : 'Responder'}
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-[#3d291a]/30 text-[#3d291a] transition-colors hover:bg-[#fdf6e3]"
+                        >
+                          <Pencil aria-hidden="true" size={14} strokeWidth={1.8} />
+                        </button>
                       </div>
                     </div>
                     {submission.reply && (
@@ -289,7 +183,13 @@ export default function CorreoPage({ submissions = [], isAdmin: initialIsAdmin =
                 )}
               </section>
             ) : (
-              <p className="mt-3 text-[10px] italic text-[#6b4f38]">Aún no hay respuesta.</p>
+              <button
+                type="button"
+                onClick={() => setEditingReplyId(submission._id)}
+                className="mt-3 text-[10px] font-bold text-[#8b5e22] hover:underline"
+              >
+                + Agregar respuesta
+              </button>
             )}
           </article>
         ))}

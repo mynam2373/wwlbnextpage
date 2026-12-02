@@ -25,8 +25,6 @@ export default function App({
   globalAudio,
   imageLibrary = [],
   mailboxSubmissions = [],
-  isMailboxAdmin = false,
-  mailboxAdminConfigured = false,
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const typedWord = useRef('');
@@ -175,7 +173,7 @@ export default function App({
       {/* 1. INICIO */}
       {activeTab === 'inicio' && (
         <div className="flex flex-col items-center justify-start min-h-[85vh] w-full px-1 sm:px-4 py-2">
-          
+
           {/* Cartel principal / Título */}
           <HomeView />
 
@@ -220,8 +218,6 @@ export default function App({
         <div className="w-full px-4 py-6">
           <CorreoPage
             submissions={mailboxSubmissions}
-            isAdmin={isMailboxAdmin}
-            adminConfigured={mailboxAdminConfigured}
           />
         </div>
       )}
